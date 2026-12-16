@@ -24,6 +24,7 @@ Changes from s04:
 Run: python s05_todo_write/code.py
 Needs: pip install anthropic python-dotenv + ANTHROPIC_API_KEY in .env
 """
+from random import sample
 import ast, json, os, subprocess
 from pathlib import Path
 try:
@@ -54,6 +55,8 @@ def safe_path(p: str) -> Path:
     if not path.is_relative_to(WORKDIR):
         raise ValueError(f"Path escapes workspace: {p}")
     return path
+
+
 def run_bash(command: str) -> str:
     try:
         r = subprocess.run(command, shell=True, cwd=WORKDIR,
@@ -62,6 +65,8 @@ def run_bash(command: str) -> str:
         return out[:50000] if out else "(no output)"
     except subprocess.TimeoutExpired:
         return "Error: Timeout (120s)"
+
+
 def run_read(path: str, limit: int | None = None) -> str:
     try:
         lines = safe_path(path).read_text().splitlines()
@@ -70,6 +75,8 @@ def run_read(path: str, limit: int | None = None) -> str:
         return "\n".join(lines)
     except Exception as e:
         return f"Error: {e}"
+
+
 def run_write(path: str, content: str) -> str:
     try:
         file_path = safe_path(path)
@@ -78,6 +85,8 @@ def run_write(path: str, content: str) -> str:
         return f"Wrote {len(content)} bytes to {path}"
     except Exception as e:
         return f"Error: {e}"
+
+
 def run_edit(path: str, old_text: str, new_text: str) -> str:
     try:
         file_path = safe_path(path)
@@ -88,6 +97,8 @@ def run_edit(path: str, old_text: str, new_text: str) -> str:
         return f"Edited {path}"
     except Exception as e:
         return f"Error: {e}"
+
+
 def run_glob(pattern: str) -> str:
     import glob as g
     try:
@@ -98,9 +109,8 @@ def run_glob(pattern: str) -> str:
         return "\n".join(results) if results else "(no matches)"
     except Exception as e:
         return f"Error: {e}"
-# ═══════════════════════════════════════════════════════════
-#  NEW in s05: todo_write tool — plan only, no execution
-# ═══════════════════════════════════════════════════════════
+
+
 def _normalize_todos(todos):
     if isinstance(todos, str):
         try:
@@ -120,6 +130,8 @@ def _normalize_todos(todos):
         if t["status"] not in ("pending", "in_progress", "completed"):
             return None, f"Error: todos[{i}] has invalid status '{t['status']}'"
     return todos, None
+
+
 def run_todo_write(todos: list) -> str:
     global CURRENT_TODOS
     todos, error = _normalize_todos(todos)
@@ -132,6 +144,8 @@ def run_todo_write(todos: list) -> str:
         lines.append(f"  [{icon}] {t['content']}")
     print("\n".join(lines))
     return f"Updated {len(CURRENT_TODOS)} tasks"
+
+
 TOOLS = [
     {"name": "bash", "description": "Run a shell command.",
      "input_schema": {"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}},
@@ -163,6 +177,8 @@ def trigger_hooks(event: str, *args):
         if result is not None:
             return result
     return None
+
+
 # s04 hooks preserved
 DENY_LIST = ["rm -rf /", "sudo", "shutdown", "reboot", "mkfs", "dd if="]
 def permission_hook(block):
@@ -173,14 +189,20 @@ def permission_hook(block):
                 print(f"\n\033[31m⛔ Blocked: '{p}'\033[0m")
                 return "Permission denied"
     return None
+
+
 def log_hook(block):
     """PreToolUse: log tool calls."""
     print(f"\033[90m[HOOK] {block.name}\033[0m")
     return None
+
+
 def context_inject_hook(query: str):
     """UserPromptSubmit: log working directory."""
     print(f"\033[90m[HOOK] UserPromptSubmit: working in {WORKDIR}\033[0m")
     return None
+
+
 def summary_hook(messages: list):
     """Stop: print tool call count."""
     tool_count = sum(1 for m in messages
@@ -188,13 +210,14 @@ def summary_hook(messages: list):
                      if isinstance(b, dict) and b.get("type") == "tool_result")
     print(f"\033[90m[HOOK] Stop: session used {tool_count} tool calls\033[0m")
     return None
+
+
 register_hook("UserPromptSubmit", context_inject_hook)
 register_hook("PreToolUse", permission_hook)
 register_hook("PreToolUse", log_hook)
 register_hook("Stop", summary_hook)
-# ═══════════════════════════════════════════════════════════
-#  agent_loop — same as s04 + nag reminder counter
-# ═══════════════════════════════════════════════════════════
+
+
 rounds_since_todo = 0
 def agent_loop(messages: list):
     global rounds_since_todo
@@ -234,6 +257,8 @@ def agent_loop(messages: list):
             results.append({"type": "tool_result", "tool_use_id": block.id,
                             "content": output})
         messages.append({"role": "user", "content": results})
+
+
 if __name__ == "__main__":
     print("s05: TodoWrite — plan before execute, nag if you forget")
     print("Type a question, press Enter. Type q to quit.\n")
